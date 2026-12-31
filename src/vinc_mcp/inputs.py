@@ -14,6 +14,7 @@ from pydantic import (
     model_validator,
 )
 from pydantic.alias_generators import to_camel
+from pydantic.json_schema import SkipJsonSchema
 
 APP_PATTERN = r"^[a-z0-9_-]{1,48}$"
 AppName = Annotated[str, StringConstraints(pattern=APP_PATTERN)]
@@ -111,9 +112,25 @@ class Search(Page):
 
 
 class Topics(Search):
+    model_config = ConfigDict(json_schema_extra={"not": {"required": ["search", "prefix"]}})
+    # Only omission selects the default. An explicit null must never widen a lookup.
+    prefix: Text | SkipJsonSchema[None] = Field(
+        default_factory=lambda: None,
+        description="Nonempty, case-sensitive start of the full Topic name. Omit search.",
+    )
     schema_hash: SchemaHash | None = Field(
         default=None, alias="schema", description="Exact nonzero schema hash as a decimal string."
     )
+
+    @model_validator(mode="after")
+    def validate_filters(self) -> Self:
+        if "prefix" not in self.model_fields_set:
+            return self
+        if "search" in self.model_fields_set:
+            raise ValueError("Choose either prefix or search")
+        if self.prefix is None or "\0" in self.prefix:
+            raise ValueError("Expected a nonempty Topic prefix without NUL")
+        return self
 
 
 class Endpoints(Page):

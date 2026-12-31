@@ -44,6 +44,19 @@ def test_mcp_policy_schema_and_errors():
             assert topics.annotations.readOnlyHint
             assert topics.inputSchema["additionalProperties"] is False
             assert "schema" in topics.inputSchema["properties"]
+            prefix = topics.inputSchema["properties"]["prefix"]
+            assert prefix["type"] == "string" and prefix["minLength"] == 1
+            assert set(topics.inputSchema["not"]["required"]) == {"prefix", "search"}
+            assert "prefix" not in tools["vinc_param_list"].inputSchema["properties"]
+            assert "vinc_topic_describe" in topics.description
+            conflict = await client.call_tool(
+                "vinc_topic_list",
+                {"app": "demo", "appInstanceId": "test", "search": "cam", "prefix": "cam/"},
+            )
+            assert (
+                conflict.isError
+                and conflict.structuredContent["error"]["reason"] == "invalid_params"
+            )
 
             bad = await client.call_tool("vinc_module_command", {"args": "private value"})
             assert bad.isError and bad.structuredContent["error"]["reason"] == "invalid_params"

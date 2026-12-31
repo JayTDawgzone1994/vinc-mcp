@@ -212,6 +212,17 @@ async def _exercise(session, target):
     assert page["topics"][0]["publisherCount"] == 1
     before = await read("vinc_topic_describe", topic=TOPIC)
     assert before["publishers"][0]["mid"] == mid and len(before["subscribers"]) == 2
+    discovery = await session.call_tool("vinc_discover", {"app": APP})
+    assert not discovery.isError
+    (app,) = discovery.structuredContent["apps"]
+    assert app["appInstanceId"] == target["appInstanceId"]
+    if app["features"].get("topicPrefix") is True:
+        assert await read("vinc_topic_list", prefix="mcp/", schema=before["schema"]) == page
+        assert await read("vinc_topic_list", prefix="frames") == {"topics": [], "next": None}
+        assert await read("vinc_topic_list", search="frames") == page
+    else:
+        reply = await session.call_tool("vinc_topic_list", {**target, "prefix": "mcp/"})
+        assert reply.isError and reply.structuredContent["error"]["reason"] == "unsupported_feature"
     stats = await read("vinc_topic_stats", topic=TOPIC)
     assert int(stats["publishers"][0]["published"]) == 0
     sample = await read("vinc_topic_activity", topic=TOPIC, sampleMs=100)

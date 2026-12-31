@@ -29,6 +29,20 @@ def _operation(app: vinc.App, args: arg.Operation) -> vinc.Operation:
     return snapshot
 
 
+def _topic_list(app: vinc.App, args: arg.Topics) -> dict:
+    if args.prefix is None:
+        return app.topics_page(search=args.search, schema=args.schema_hash, cursor=args.cursor)
+
+    # SDK builds can share a version number while exposing different client capabilities.
+    if getattr(app, "supports_topic_prefix", False) is not True:
+        raise vinc.ControlError(
+            "Topic prefix lookup requires both a supporting App and SDK client. "
+            "Check features.topicPrefix and reinstall with the updated SDK.",
+            reason="unsupported_feature",
+        )
+    return app.topics_page(prefix=args.prefix, schema=args.schema_hash, cursor=args.cursor)
+
+
 @dataclass(frozen=True)
 class Tool:
     method: str
@@ -98,9 +112,11 @@ TOOLS = (
     Tool(
         "topic.list",
         arg.Topics,
-        "Search one page of the Topic directory without subscribing. Even an empty page "
-        "can have a next cursor. Narrow the search before scanning.",
-        lambda app, p: app.topics_page(search=p.search, schema=p.schema_hash, cursor=p.cursor),
+        "Read one page without subscribing. Use vinc_topic_describe for a known full name. "
+        "For a known start use prefix (features.topicPrefix), otherwise use search for a "
+        "substring anywhere. Both are case-sensitive and mutually exclusive. "
+        "Continue with the same filters until next is null, even after an empty page.",
+        _topic_list,
     ),
     Tool(
         "topic.describe",
