@@ -58,7 +58,7 @@
 | `vinc_module_list` | `mid?, name?, type?, state?, includeSystem?, cursor?` | Module 當前與歷史狀態，預設隱藏系統模組 |
 | `vinc_module_health` | `mid` | 判讀該代的 Ready、健康、原因、變更時間與回報是否仍有效 |
 | `vinc_module_describe` | `mid, cursor?` | 查看命令描述。描述可能不完整，勿猜測未列出的命令 |
-| `vinc_topic_list` | `search?, schema?, cursor?` | 篩選目錄。schema 只接受非零 uint64 十進位字串 |
+| `vinc_topic_list` | `prefix?, search?, schema?, cursor?` | 前綴和子字串搜尋二選一，均可搭配非零 uint64 十進位字串 schema |
 | `vinc_topic_describe` | `topic, cursor?` | 發布、訂閱、Lazy 與配置狀態，沿用目錄的完整 Topic 名稱 |
 | `vinc_topic_stats` | `topic` | 單次發布、等待、碰撞和讀者合計。多讀者可能重複計入同一筆遺失 |
 | `vinc_topic_activity` | `topic, sampleMs?` | 兩次被動取樣，間隔 100 至 2,000 ms，預設 500 ms |
@@ -76,6 +76,26 @@
 - **資源**。每個伺服器至多同時執行四次工具呼叫，滿載回 `busy`。每次呼叫獨立連線，
   控制往返預算 5 秒。取樣、連續查詢和等待操作可能跨多個往返。未指定名稱的探索
   最多回 32 個 App，整批探索預算 5 秒。`complete: false` 表示只取得部分清單，可指定名稱再查。
+
+<a id="topic-search"></a>
+
+### 選擇 Topic 查詢方式
+
+| 手上的資訊 | 工具 | 除了 App 識別以外的參數 |
+| --- | --- | --- |
+| 完整名稱 | `vinc_topic_describe` | `{"topic":"camera/image"}` |
+| 名稱開頭 | `vinc_topic_list` | `{"prefix":"camera/"}` |
+| 只知道部分文字 | `vinc_topic_list` | `{"search":"image"}` |
+
+前綴與子字串都區分大小寫。`prefix` 從完整名稱開頭比對，包含 `@` 或 `!/` 等標記。
+例如 `camera/` 能找出 `camera/image`，會略過 `rear/camera/image`。需要兩者時可用
+`search="camera/"`。前綴須為非空字串，拒絕 `null` 和 NUL 字元。指定前綴時請省略 `search`。
+省略兩個條件即可列舉目錄。
+工具每次只取一頁。續查時連同 `cursor` 送出原本的條件，過期或失效的游標不會自動重試。
+
+`vinc_discover` 的 `features.topicPrefix` 表示 App 的支援情形。MCP 所安裝的
+`vinc-pytools` 也需支援前綴查詢。缺少任一項會回 `unsupported_feature`，
+不會改成子字串比對或列出整份目錄。
 
 ## 選配操作
 

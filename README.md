@@ -4,6 +4,10 @@ Ask an agent why an Open-VINC App is quiet. The server connects to running Apps 
 the local [Control API](https://github.com/JayTDawgzone1994/open-vinc/tree/v0.3.2/src/vinc/control_api)
 and returns structured evidence about Modules, Topics and Params. It starts read-only.
 
+For a full Topic name use `vinc_topic_describe`. When you know the start of a name,
+use [`vinc_topic_list` with `prefix`](docs/tools.md#topic-search) to narrow the directory
+scan. Use `search` to match text anywhere in a name.
+
 > 「找出 camera 現在的 MID。它已經就緒了嗎？健康回報怎麼說？最近半秒有送影像嗎？
 > 請分開列出證據，查不到的部分寫未知。」
 
@@ -35,6 +39,11 @@ The installer creates a project-local `.venv`, builds from temporary copies and 
 read-only client configuration. It obtains **vinc-pytools from your SDK** and the other
 dependencies from pip. No Python Module runtime is required. Re-run after updating the checkout.
 Existing environments without the installer's marker are left untouched.
+
+Prefix queries need an App advertising `features.topicPrefix` and an SDK client providing
+`App.supports_topic_prefix`. The original 0.3.2 release predates this feature. Check both
+capabilities even on development builds with the same version number. Install the updated
+client from the matching SDK before using prefix queries.
 
 ## Connect · 連線
 

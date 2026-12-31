@@ -144,6 +144,42 @@ def test_cursor_not_consumed_or_rewritten(app):
     assert reply.payload["result"] == page
 
 
+def test_topic_prefix_forwards_one_page_only(app):
+    app.supports_topic_prefix = True
+    app.topics_page.return_value = {"topics": [], "next": "next:opaque"}
+    params = {**TARGET, "prefix": "前方/Camera/", "schema": "42", "cursor": "page:1"}
+    reply = Bridge().call("vinc_topic_list", params)
+    assert not reply.failed and reply.payload["result"] == app.topics_page.return_value
+    app.topics_page.assert_called_once_with(prefix="前方/Camera/", schema="42", cursor="page:1")
+
+
+@pytest.mark.parametrize("support", [False, None])
+def test_topic_prefix_requires_server_and_client_support(app, support):
+    if support is None:
+        # A current App can advertise support to a client from an earlier SDK build.
+        app.discovery["features"]["topicPrefix"] = True
+        del app.supports_topic_prefix
+    else:
+        app.supports_topic_prefix = support
+    reply = Bridge().call("vinc_topic_list", {**TARGET, "prefix": "camera/"})
+    assert reply.failed and reply.payload["error"]["reason"] == "unsupported_feature"
+    app.topics_page.assert_not_called()
+
+
+def test_topic_prefix_preserves_cursor_failure_without_retry(app):
+    app.supports_topic_prefix = True
+    app.topics_page.side_effect = vinc.RequestError(
+        {
+            "code": -32016,
+            "message": "Invalid cursor",
+            "data": {"reason": "invalid_cursor", "retryable": False},
+        }
+    )
+    reply = Bridge().call("vinc_topic_list", {**TARGET, "prefix": "@robot/", "cursor": "bad"})
+    assert reply.failed and reply.payload["error"]["reason"] == "invalid_cursor"
+    app.topics_page.assert_called_once_with(prefix="@robot/", schema=None, cursor="bad")
+
+
 @pytest.mark.parametrize(
     "state,failed",
     [
@@ -216,6 +252,14 @@ def test_structured_rejection(app):
         ("vinc_topic_list", {"schema": "0"}),
         ("vinc_topic_list", {"schema": str(2**64)}),
         ("vinc_topic_list", {"cursor": ""}),
+        ("vinc_topic_list", {"prefix": ""}),
+        ("vinc_topic_list", {"prefix": None}),
+        ("vinc_topic_list", {"prefix": "cam\0era"}),
+        ("vinc_topic_list", {"prefix": 1}),
+        ("vinc_topic_list", {"prefix": "frames/", "search": "camera"}),
+        ("vinc_topic_list", {"prefix": "frames/", "search": ""}),
+        ("vinc_topic_list", {"prefix": "frames/", "search": None}),
+        ("vinc_param_list", {"prefix": "camera"}),
         ("vinc_topic_activity", {"topic": "x", "sampleMs": 99}),
         ("vinc_topic_activity", {"topic": "x", "sampleMs": 2001}),
         ("vinc_operation_get", {"operationId": "a", "waitSeconds": 31}),
